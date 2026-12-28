@@ -6,6 +6,7 @@ import numpy as np
 import queue
 import soundfile as sf
 import subprocess
+import sys
 from ..utils.logger import logger
 import time
 import threading
@@ -289,6 +290,11 @@ class AudioRecorder:
                     sd._terminate()
                     sd._initialize()
 
+            # Windows 同一个麦克风可能列在多个 Host API 下，使用系统默认输入。
+            if sys.platform == "win32":
+                device = sd.query_devices(kind="input")
+                return device["index"], device
+
             devices = sd.query_devices()
             input_devices = [(i, d) for i, d in enumerate(devices) if d['max_input_channels'] > 0]
 
@@ -319,7 +325,7 @@ class AudioRecorder:
         else:
             self.stop_recording()
 
-        self._send_notification(
+        self.send_notification(
             title="录音已自动停止",
             message=f"已录满 {minutes:g} 分钟，正在转录已录内容",
             subtitle="达到最大时长",
@@ -340,7 +346,7 @@ class AudioRecorder:
 
         logger.warning("录音过程中检测到设备断开，保存已录内容")
 
-        self._send_notification(
+        self.send_notification(
             title="音频设备已断开",
             message="录音已停止，正在转录已录制内容",
             subtitle="设备断开"
@@ -350,8 +356,12 @@ class AudioRecorder:
         if self.device_disconnect_callback:
             threading.Thread(target=self.device_disconnect_callback, daemon=True).start()
 
-    def _send_notification(self, title, message, subtitle=""):
-        """发送 macOS 系统通知。失败不影响主流程。"""
+    def send_notification(self, title, message, subtitle=""):
+        """发送系统通知。失败不影响主流程。"""
+        if sys.platform == "win32":
+            from src.ui.windows import notifications
+            notifications.message.emit(title, message)
+            return
         try:
             script = f'display notification "{message}" with title "{title}"'
             if subtitle:
@@ -382,7 +392,7 @@ class AudioRecorder:
         with self._recording_lock:
             device_idx, best_device = self._get_best_input_device()
             if best_device is None:
-                self._send_notification(
+                self.send_notification(
                     title="无可用音频设备",
                     message="请连接麦克风",
                     subtitle="录音失败"
@@ -407,9 +417,9 @@ class AudioRecorder:
 
             # 只有在设备切换或第一次录音时才发送通知
             if device_switched:
-                self._send_notification(title="音频设备已切换", message=f"使用: {self.current_device}")
+                self.send_notification(title="音频设备已切换", message=f"使用: {self.current_device}")
             elif first_recording:
-                self._send_notification(title="开始录音", message=f"使用: {self.current_device}")
+                self.send_notification(title="开始录音", message=f"使用: {self.current_device}")
 
             def audio_callback(indata, frames, time_info, status):
                 if status:
@@ -441,7 +451,7 @@ class AudioRecorder:
         if isinstance(exc, AudioSystemWedged):
             # 主程序会发"正在自动重启"的通知，这里不重复打扰
             return
-        self._send_notification(
+        self.send_notification(
             title="⚠️ 音频设备错误",
             message="麦克风可能已断开，请检查设备连接",
             subtitle="录音启动失败"

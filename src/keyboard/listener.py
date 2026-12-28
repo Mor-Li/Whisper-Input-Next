@@ -71,7 +71,7 @@ class KeyboardManager:
         self._state = InputState.IDLE
 
         # 粘贴用的快捷键修饰键：Mac 是 Cmd，Windows 是 Ctrl
-        if os.getenv("SYSTEM_PLATFORM") == "win":
+        if sys.platform == "win32" or os.getenv("SYSTEM_PLATFORM") == "win":
             self.paste_modifier = Key.ctrl
             logger.info("配置到Windows平台")
         else:
@@ -214,6 +214,8 @@ class KeyboardManager:
 
     def _toggle(self, recording_state, processing_state, label):
         """按一下开始录音，再按一下结束"""
+        if self.is_recording and self.state != recording_state:
+            return
         current_time = time.time()
         if current_time - self.last_key_time < self.KEY_DEBOUNCE_TIME:
             return

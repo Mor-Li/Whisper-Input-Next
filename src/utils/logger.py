@@ -41,7 +41,7 @@ def setup_logger():
 
     # 文件处理器
     file_handler = RotatingFileHandler(
-        'logs/app.log',
+        'logs/app.log', encoding='utf-8',
         maxBytes=1024*1024,  # 1MB
         backupCount=5
     )
@@ -74,6 +74,7 @@ def flush_logs():
     """把队列里还没写出的日志全部写完。用于 os._exit() 之前（它不会跑 atexit）。"""
     if _queue_listener is not None:
         try:
+            atexit.unregister(_queue_listener.stop)
             _queue_listener.stop()
         except Exception:
             pass

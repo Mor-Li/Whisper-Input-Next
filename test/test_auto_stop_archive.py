@@ -73,6 +73,7 @@ def _load_main(input_state_module, listener_module):
         "src.utils.logger": _logger_module(),
         "src.transcription.local_whisper": stub("src.transcription.local_whisper", LocalWhisperProcessor=Mock),
         "src.transcription.doubao_streaming": stub("src.transcription.doubao_streaming", DoubaoStreamingProcessor=Mock),
+        "src.ui.windows": stub("src.ui.windows", StatusBarController=Mock, FloatingPreviewWindow=Mock),
         "src.ui.status_bar": stub("src.ui.status_bar", StatusBarController=Mock),
         "src.ui.floating_preview": stub("src.ui.floating_preview", FloatingPreviewWindow=Mock),
     }
@@ -230,12 +231,12 @@ class MaxRecordDurationConfigTests(unittest.TestCase):
         recorder.max_record_duration = 600.0
         recorder.auto_stop_callback = None
         recorder.stop_recording = Mock()
-        recorder._send_notification = Mock()
+        recorder.send_notification = Mock()
 
         recorder._auto_stop_recording()
 
         recorder.stop_recording.assert_called_once_with()
-        recorder._send_notification.assert_called_once()
+        recorder.send_notification.assert_called_once()
 
 
 if __name__ == "__main__":

@@ -73,6 +73,7 @@ class RecorderStreamLifecycleTests(unittest.TestCase):
         self.module = importlib.util.module_from_spec(spec)
         with patch.dict(sys.modules, replacements):
             spec.loader.exec_module(self.module)
+        self.module.sys = types.SimpleNamespace(platform="darwin")
         self.logger = logger_module.logger
         self.recorder = self.module.AudioRecorder.__new__(self.module.AudioRecorder)
         self.streams = []
@@ -96,6 +97,13 @@ class RecorderStreamLifecycleTests(unittest.TestCase):
                if name != "Thread"}, Thread=TrackedThread,
         )
         self.addCleanup(self.release_and_join)
+
+    def test_windows_uses_default_even_when_not_in_mac_whitelist(self):
+        self.module.sys.platform = "win32"
+        device = {"index": 7, "name": "USB Audio Interface"}
+        self.sd.query_devices.return_value = device
+        self.assertEqual(self.recorder._get_best_input_device(), (7, device))
+        self.sd.query_devices.assert_called_once_with(kind="input")
 
     def release_and_join(self):
         for stream in self.streams:
@@ -248,7 +256,7 @@ class RecorderStreamLifecycleTests(unittest.TestCase):
         recorder.sample_rate = 48000
         recorder.wedged_reason = None
         recorder.wedged_callback = Mock()
-        recorder._send_notification = Mock()
+        recorder.send_notification = Mock()
         return recorder
 
     def test_stop_hang_beyond_timeout_reports_wedged(self):
