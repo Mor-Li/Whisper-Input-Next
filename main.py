@@ -1,7 +1,6 @@
 import io
 import os
 import queue
-import subprocess
 import sys
 import threading
 import time
@@ -11,7 +10,9 @@ from typing import Optional
 
 from dotenv import load_dotenv
 
-load_dotenv()
+if getattr(sys, "frozen", False):
+    os.chdir(os.path.dirname(sys.executable))
+load_dotenv(encoding="utf-8-sig")
 
 from src.audio.recorder import AudioRecorder
 from src.audio.archive import AudioArchiveManager
@@ -21,13 +22,16 @@ from src.transcription.whisper import WhisperProcessor
 from src.utils.logger import flush_logs, logger
 from src.transcription.local_whisper import LocalWhisperProcessor
 from src.transcription.doubao_streaming import DoubaoStreamingProcessor
-from src.ui.status_bar import StatusBarController
-from src.ui.floating_preview import FloatingPreviewWindow
+if sys.platform == "win32":
+    from src.ui.windows import StatusBarController, FloatingPreviewWindow
+else:
+    from src.ui.status_bar import StatusBarController
+    from src.ui.floating_preview import FloatingPreviewWindow
 
 # 版本信息
 __version__ = "3.4.0"
 __author__ = "Mor-Li"
-__description__ = "macOS 语音输入：豆包流式识别为主，OpenAI 和本地 whisper.cpp 备用"
+__description__ = "macOS / Windows 语音输入：豆包流式识别为主，OpenAI 和本地 whisper.cpp 备用"
 
 # 主动请求重启时的退出码。start.sh 里的守护循环看到非 0 退出码就会重新拉起程序。
 RESTART_EXIT_CODE = 75
@@ -46,6 +50,9 @@ class TranscriptionJob:
 
 def check_microphone_permissions():
     """检查麦克风权限并提供指导"""
+    if sys.platform == "win32":
+        logger.warning("请在 Windows 设置 → 隐私和安全性 → 麦克风中允许桌面应用访问麦克风，并检查默认输入设备")
+        return
     logger.warning("\n=== macOS 麦克风权限检查 ===")
     logger.warning("此应用需要麦克风权限才能进行录音。")
     logger.warning("\n请按照以下步骤授予权限：")
@@ -86,7 +93,8 @@ class VoiceAssistant:
         else:
             self._ctrl_f_start = self.start_openai_recording
             self._ctrl_f_stop = self.stop_openai_recording
-            logger.info("Ctrl+F 使用 OpenAI 批量转录")
+            if self.openai_processor:
+                logger.info("Ctrl+F 使用 OpenAI 批量转录")
 
         self.keyboard_manager = KeyboardManager(
             on_record_start=self._ctrl_f_start,
@@ -150,14 +158,7 @@ class VoiceAssistant:
             return
         self._restart_requested.set()
         logger.error(f"🔁 音频系统卡死（{reason}），将自动重启 Whisper-Input")
-        try:
-            subprocess.run(
-                ["osascript", "-e",
-                 'display notification "麦克风卡住了，几秒后自动恢复" with title "Whisper-Input 正在重启"'],
-                capture_output=True, timeout=2,
-            )
-        except Exception:
-            pass
+        self.audio_recorder.send_notification("Whisper-Input 正在重启", "麦克风卡住了，几秒后自动恢复")
         threading.Thread(
             target=self._restart_when_idle, name="restart-when-idle", daemon=True,
         ).start()
@@ -332,9 +333,16 @@ class VoiceAssistant:
 
         return job.processor, "unknown"
 
+    def _start_batch_recording(self):
+        try:
+            self.audio_recorder.start_recording()
+        except Exception:
+            logger.exception("无法开始录音")
+            self.keyboard_manager.reset_state()
+
     def start_openai_recording(self):
         """开始录音（OpenAI 批量模式，豆包不可用时的 Ctrl+F）"""
-        self.audio_recorder.start_recording()
+        self._start_batch_recording()
 
     def stop_openai_recording(self):
         """停止录音并排队转录（OpenAI 批量模式）"""
@@ -364,7 +372,7 @@ class VoiceAssistant:
             logger.warning("本地 Whisper 不可用，请使用 Ctrl+F 模式")
             self.keyboard_manager.reset_state()
             return
-        self.audio_recorder.start_recording()
+        self._start_batch_recording()
 
     def stop_local_recording(self):
         """停止录音并处理（本地 Whisper 模式 - Ctrl+I）"""
@@ -545,6 +553,15 @@ class VoiceAssistant:
     def run(self):
         """运行语音助手"""
         logger.info(f"=== 语音助手已启动 (v{__version__}) ===")
+        if sys.platform == "win32":
+            self.status_controller.register_hotkeys(
+                self.keyboard_manager,
+                cloud=self._ctrl_f_start == self.start_doubao_streaming or self.openai_processor is not None,
+                local=self.local_processor is not None,
+            )
+            self.status_controller.start()
+            return
+
         keyboard_thread = threading.Thread(
             target=self.keyboard_manager.start_listening,
             name="keyboard-listener",
@@ -574,10 +591,12 @@ def main():
         # 豆包流式识别（Ctrl+F 默认），没配密钥就退回 OpenAI
         doubao_processor = DoubaoStreamingProcessor()
         if not doubao_processor.is_available():
-            logger.warning("豆包流式 ASR 不可用（未配置 API Key），将使用 OpenAI 作为默认转录服务")
+            logger.warning("豆包流式 ASR 不可用（未配置 API Key）")
             doubao_processor = None
-        if doubao_processor is None and openai_processor is None:
-            raise RuntimeError("豆包和 OpenAI 的密钥都没有配置，请在 .env 里至少配置一个")
+        if doubao_processor is None and openai_processor is None and (
+            sys.platform != "win32" or local_processor is None
+        ):
+            raise RuntimeError("请在 .env 配置豆包、OpenAI 或本地 whisper.cpp")
 
         assistant = VoiceAssistant(openai_processor, local_processor, doubao_processor)
         assistant.run()
@@ -589,7 +608,6 @@ def main():
             check_microphone_permissions()
         else:
             logger.error(f"发生错误: {error_msg}", exc_info=True)
-        flush_logs()
         sys.exit(1)
 
 

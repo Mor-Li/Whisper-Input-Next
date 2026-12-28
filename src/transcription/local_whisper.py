@@ -18,7 +18,7 @@ class LocalWhisperProcessor:
         self.model_path = os.getenv("WHISPER_MODEL_PATH", "models/ggml-large-v3.bin")
         
         # 检查whisper.cpp可执行文件是否存在
-        if not os.path.exists(self.whisper_cli_path):
+        if not os.path.isfile(self.whisper_cli_path):
             raise FileNotFoundError(f"Whisper CLI 未找到: {self.whisper_cli_path}")
         
         # 检查模型文件是否存在
@@ -31,9 +31,11 @@ class LocalWhisperProcessor:
             whisper_root = os.path.dirname(os.path.dirname(os.path.dirname(self.whisper_cli_path)))
             full_model_path = os.path.join(whisper_root, self.model_path)
         
-        if not os.path.exists(full_model_path):
+        if not os.path.isfile(full_model_path):
             raise FileNotFoundError(f"Whisper 模型未找到: {full_model_path}")
         
+        self.whisper_cli_path = os.path.abspath(self.whisper_cli_path)
+        self.model_path = os.path.abspath(full_model_path)
         self.timeout_seconds = self.DEFAULT_TIMEOUT
         
     def _save_audio_to_temp_file(self, audio_buffer):
@@ -52,17 +54,15 @@ class LocalWhisperProcessor:
     def _call_whisper_cpp(self, wav_file):
         """调用本地whisper.cpp进行转录"""
         # 创建临时文件作为输出前缀
-        prefix = tempfile.NamedTemporaryFile(delete=False).name
+        with tempfile.NamedTemporaryFile(delete=False) as tmp:
+            prefix = tmp.name
         
         try:
-            # 处理模型路径
-            if os.path.isabs(self.model_path):
-                model_path = self.model_path
-            else:
-                # 相对于whisper.cpp根目录
-                whisper_root = os.path.dirname(os.path.dirname(os.path.dirname(self.whisper_cli_path)))
-                model_path = os.path.join(whisper_root, self.model_path)
-            
+            # 部分 Windows 版 whisper-cli 无法解析含中文的绝对模型路径。
+            # 让 Windows 设置工作目录，CLI 只需处理模型文件名。
+            cwd = os.path.dirname(self.model_path) if os.name == "nt" else None
+            model_path = os.path.basename(self.model_path) if cwd else self.model_path
+
             # 构建命令
             cmd = [
                 self.whisper_cli_path,
@@ -80,7 +80,10 @@ class LocalWhisperProcessor:
             logger.info(f"执行whisper.cpp命令: {' '.join(cmd)}")
             
             # 执行命令
-            subprocess.run(cmd, check=True, capture_output=True, text=True)
+            subprocess.run(
+                cmd, cwd=cwd, check=True, capture_output=True,
+                text=True, encoding="utf-8", errors="replace",
+            )
             
             # 读取JSON结果文件
             json_file = prefix + ".json"
@@ -129,6 +132,7 @@ class LocalWhisperProcessor:
         finally:
             # 清理临时文件
             try:
+                os.unlink(prefix)
                 if os.path.exists(prefix + ".json"):
                     os.unlink(prefix + ".json")
                 if os.path.exists(prefix + ".txt"):

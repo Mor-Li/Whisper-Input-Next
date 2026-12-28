@@ -162,7 +162,12 @@ class AudioArchiveManager:
         try:
             if os.path.exists(link_path):
                 os.remove(link_path)
-            os.link(self.cache_path, link_path)
+            try:
+                os.link(self.cache_path, link_path)
+            except OSError:
+                # FAT/exFAT 和部分 Windows 沙箱不支持硬链接。
+                with open(self.cache_path, "rb") as src, open(link_path, "xb") as dst:
+                    shutil.copyfileobj(src, dst)
             os.replace(link_path, self.backup_path)
         except OSError as exc:
             logger.warning(f"生成缓存备份失败（不影响本次保存）: {exc}")

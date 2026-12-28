@@ -19,6 +19,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 REAL_CACHE = os.path.join(REPO, "audio_archive", "cache.json")
@@ -61,6 +62,8 @@ class KillingDict(dict):
         for i, kv in enumerate(super().items()):
             if i == 300:
                 sys.stdout.flush()
+                if sys.platform == "win32":
+                    os._exit(91)
                 os.kill(os.getpid(), signal.SIGKILL)
             yield kv
 
@@ -89,8 +92,8 @@ def test_kill_during_write():
                 worktree=REPO, payload=payload, archive=archive)],
             capture_output=True, text=True, timeout=60,
         )
-        check("子进程确实被 SIGKILL 杀死（不是正常退出）",
-              proc.returncode == -signal.SIGKILL and "NOT_KILLED" not in proc.stdout,
+        check("子进程确实在写入时被强制终止（不是正常退出）",
+              proc.returncode == (91 if sys.platform == "win32" else -signal.SIGKILL) and "NOT_KILLED" not in proc.stdout,
               f"returncode={proc.returncode}")
 
         after = open(mgr.cache_path, "rb").read()
@@ -110,7 +113,7 @@ def test_kill_during_write():
             truncated = False
             try:
                 json.loads(half)
-            except json.JSONDecodeError:
+            except (json.JSONDecodeError, UnicodeDecodeError):
                 truncated = True
             check("半截数据被隔离在临时文件里（证明写入确实被打断了）",
                   truncated, f"{tmps[0]} 共 {len(half)} 字节，无法解析")
@@ -129,8 +132,9 @@ def test_kill_during_write():
         os.truncate(legacy, 40000)  # 模拟缓冲区没刷完就没了
         legacy_broken = False
         try:
-            json.load(open(legacy))
-        except json.JSONDecodeError:
+            with open(legacy, encoding="utf-8") as stream:
+                json.load(stream)
+        except (json.JSONDecodeError, UnicodeDecodeError):
             legacy_broken = True
         check("对照：旧的直接覆写方式在同样场景下会留下坏 JSON", legacy_broken)
 
@@ -199,8 +203,8 @@ def test_unreadable_cache_aborts_save():
         mgr.save_transcription_cache(make_cache(300))
         before = open(mgr.cache_path, "rb").read()
 
-        os.chmod(mgr.cache_path, 0o000)
-        try:
+        # Windows 的 chmod 只能设置只读属性，不能禁止读取。
+        with patch("src.audio.archive.open", side_effect=PermissionError("access denied")):
             raised = False
             try:
                 mgr.load_transcription_cache()
@@ -210,8 +214,7 @@ def test_unreadable_cache_aborts_save():
 
             mgr.save_transcription_result("/x/新录音.wav", "刚说完的话",
                                           service="doubao", model="bigmodel")
-        finally:
-            os.chmod(mgr.cache_path, 0o644)
+
 
         check("cache.json 原封不动", open(mgr.cache_path, "rb").read() == before)
         check("没有误把好文件当成损坏文件改名",

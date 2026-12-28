@@ -32,6 +32,8 @@
 - **🔁 一直在线** —— 开机自动启动，崩溃或麦克风卡住后几秒内自己重启，不用再打开终端手动拉起。
 - **📊 看得见自己的用量** —— 点一下菜单栏图标，就能看到今天转了多少条、累计多少条，还有一张能一路往回滑到第一条录音的每日柱状图。
 
+> **Windows 10/11 x64** 安装 uv 后双击 `start.cmd`，详见 [Windows 配置与便携版打包](WINDOWS.md)。
+
 > 🐧 **Linux 用户**：Linux 桌面端支持在 [`linux` 分支](https://github.com/Mor-Li/Whisper-Input-Next/tree/linux) 上,由 [@MiaoDX](https://github.com/MiaoDX) 贡献并维护,感谢！我自己用 macOS,不亲自测试/维护该分支,所以它可能会落后于 `main`,请到该分支跟踪或贡献。
 
 ## 🚀 项目背景

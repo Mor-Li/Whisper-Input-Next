@@ -1,7 +1,7 @@
 [project]
 name = "whisper-input-next"
 version = "3.4.0"
-description = "macOS 语音输入：按热键说话，转录后粘贴到光标处。豆包流式识别为主，OpenAI 和本地 whisper.cpp 备用"
+description = "macOS / Windows 语音输入：按热键说话，转录后粘贴到光标处。豆包流式识别为主，OpenAI 和本地 whisper.cpp 备用"
 readme = "README.md"
 license = "MIT"
 requires-python = ">=3.12,<3.13"
@@ -13,9 +13,10 @@ dependencies = [
     "openai==1.59.6",
     "opencc-python-reimplemented==0.1.7",
     "pynput==1.7.7",
-    "pyobjc-framework-applicationservices==10.3.2",
-    "pyobjc-framework-cocoa==10.3.2",
-    "pyobjc-framework-quartz==10.3.2",
+    "pyobjc-framework-applicationservices==10.3.2; sys_platform == 'darwin'",
+    "pyobjc-framework-cocoa==10.3.2; sys_platform == 'darwin'",
+    "pyobjc-framework-quartz==10.3.2; sys_platform == 'darwin'",
+    "PySide6-Essentials==6.9.3; sys_platform == 'win32'",
     "pyperclip==1.9.0",
     "python-dotenv==1.0.1",
     "sounddevice==0.5.1",

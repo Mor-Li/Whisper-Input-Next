@@ -32,6 +32,8 @@ An intelligent voice-to-text tool that turns your speech into text in **any inpu
 - **🔁 Always there** — Starts at login and restarts itself if it ever crashes or the microphone gets stuck. No terminal babysitting.
 - **📊 See your own usage** — Click the menu bar icon for today's count, all-time totals, and a scrollable day-by-day chart back to your very first recording.
 
+> **Windows 10/11 x64** — Run `start.cmd` after installing uv. See the [Windows guide](docs/WINDOWS.md) for setup, hotkeys and portable builds.
+
 > 🐧 **Linux users:** Linux desktop support lives on the [`linux` branch](https://github.com/Mor-Li/Whisper-Input-Next/tree/linux), kindly contributed and maintained by [@MiaoDX](https://github.com/MiaoDX) — many thanks! I'm on macOS and don't personally test/maintain the branch, so it may lag behind `main`. Track or contribute there.
 
 ## 💰 Why Pay $12/Month? Use Open Source Instead!
